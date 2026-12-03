@@ -72,6 +72,8 @@ class GestionnaireCompetition:
         self.evenement_lobby = ""
 
         self.socket = None
+        self._hote_connecte = None
+        self._port_connecte = None
         self._thread_reception = None
         self._arreter_reception = threading.Event()
 
@@ -408,16 +410,22 @@ class GestionnaireCompetition:
     # ------------------------------------------------------------------
 
     def connecter_serveur(self, host="127.0.0.1", port=5000):
+        cible_host = (host or "127.0.0.1").strip() or "127.0.0.1"
+        cible_port = int(port)
         with self._lock:
-            deja_connecte = self.socket is not None
+            deja_connecte = (self.socket is not None and self._hote_connecte==cible_host and self._port_connecte==cible_port)
         if deja_connecte:
             return True
+        if self.socket is not None:
+            self.fermer_connexion() 
 
         try:
-            sock = socket.create_connection((host.strip() or "127.0.0.1", int(port)), timeout=4)
+            sock = socket.create_connection((cible_host, cible_port), timeout=4)
             sock.settimeout(None)
             with self._lock:
                 self.socket = sock
+                self._hote_connecte = cible_host
+                self._port_connecte = cible_port
                 self.erreur_reseau = ""
                 self.message_reseau = "Connecté au serveur !"
             self._arreter_reception.clear()
@@ -427,6 +435,8 @@ class GestionnaireCompetition:
         except OSError as erreur:
             with self._lock:
                 self.socket = None
+                self._hote_connecte = None
+                self._port_connecte = None
                 self.erreur_reseau = f"Connexion impossible : {erreur}"
                 self.message_reseau = self.erreur_reseau
             return False

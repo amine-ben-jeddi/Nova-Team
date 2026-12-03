@@ -13,7 +13,32 @@ except pygame.error:
     pass
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-SOUND_FOLDER = os.path.join(BASE_DIR, "sounds")
+
+
+def _trouver_dossier_sons():
+    candidats = [
+        os.path.join(BASE_DIR, "assets", "sounds"),
+        os.path.join(BASE_DIR, "sounds"),
+    ]
+    for path in candidats:
+        if os.path.isdir(path):
+            return path
+    return candidats[0]
+
+
+def _trouver_fichier_son(filename):
+    dossiers = [
+        os.path.join(BASE_DIR, "assets", "sounds"),
+        os.path.join(BASE_DIR, "sounds"),
+    ]
+    for dossier in dossiers:
+        chemin = os.path.join(dossier, filename)
+        if os.path.exists(chemin):
+            return chemin
+    return os.path.join(SOUND_FOLDER, filename)
+
+
+SOUND_FOLDER = _trouver_dossier_sons()
 
 WIDTH = 1100
 HEIGHT = 700
@@ -152,7 +177,7 @@ def _creer_son_synthetique(frequence=520, duree_ms=110, volume=0.22, glissando=0
 
 
 def load_sound(filename, fallback_freq=520, fallback_ms=90, fallback_gliss=0):
-    path = os.path.join(SOUND_FOLDER, filename)
+    path = _trouver_fichier_son(filename)
     try:
         if pygame.mixer.get_init() and os.path.exists(path):
             return pygame.mixer.Sound(path)
@@ -161,7 +186,7 @@ def load_sound(filename, fallback_freq=520, fallback_ms=90, fallback_gliss=0):
     return _creer_son_synthetique(fallback_freq, fallback_ms, 0.20, fallback_gliss)
 
 
-background_music = os.path.join(SOUND_FOLDER, "background.mp3")
+background_music = _trouver_fichier_son("background.mp3")
 lose_sound = load_sound("lose_heart.wav", 240, 220, -90)
 success_sound = load_sound("success.wav", 660, 260, 260)
 gameover_sound = load_sound("game_over.wav", 180, 360, -80)
@@ -219,12 +244,14 @@ class GameManager:
     def play_music(self):
         if not self.music_on or not pygame.mixer.get_init():
             return
-        if os.path.exists(background_music):
+        if background_music and os.path.exists(background_music):
             try:
                 if not pygame.mixer.music.get_busy():
                     pygame.mixer.music.load(background_music)
                     pygame.mixer.music.set_volume(0.4)
                     pygame.mixer.music.play(-1)
+                else:
+                    pygame.mixer.music.set_volume(0.4)
             except pygame.error:
                 pass
 
@@ -398,4 +425,3 @@ class GameManager:
                 txt["done_msg"],
                 txt["done_sub"],
             )
-

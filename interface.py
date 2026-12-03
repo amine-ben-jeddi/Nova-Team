@@ -10,7 +10,7 @@ if BASE_DIR not in sys.path:
 from GameManager import play_ui_click
 from competition import GestionnaireCompetition
 from puzzle import lancer_jeu_puzzle
-from seveur import demarrer_serveur_arriere_plan
+from serveur import demarrer_serveur_arriere_plan
 
 pygame.init()
 pygame.display.set_caption("PIXEL PUZZLE ARENA")
@@ -31,7 +31,19 @@ def _trouver_fond_menu():
     return candidats[0]
 
 
+def _trouver_musique_fond():
+    candidats = [
+        os.path.join(BASE_DIR, "assets", "sounds", "background.mp3"),
+        os.path.join(BASE_DIR, "sounds", "background.mp3"),
+    ]
+    for path in candidats:
+        if os.path.exists(path):
+            return path
+    return None
+
+
 BG_PATH = _trouver_fond_menu()
+MUSIC_PATH = _trouver_musique_fond()
 
 
 def creer_fond_secours():
@@ -76,7 +88,7 @@ THEME_COLORS = [
     (255, 175, 75),   # Or / Summer
 ]
 
-LANGUAGES = ["Français", "English", "Espagnol", "Italien", "العربية"]
+LANGUAGES = ["Français", "English", "Espagnol", "Italien"]
 DIFFICULTY_LIST = ["Facile", "Moyen", "Difficile"]
 
 TEXTS = {
@@ -196,35 +208,6 @@ TEXTS = {
         "wait_host": "In attesa dell'host...",
         "back": "INDIETRO",
     },
-    "العربية": {
-        "play_hint": "SOLO",
-        "create_btn": "CRÉER UNE SALLE",
-        "join_btn": "REJOINDRE UNE SALLE",
-        "settings_title": "SETTINGS",
-        "mode": "Mode:",
-        "light": "Light",
-        "dark": "Dark",
-        "music": "Music",
-        "sound": "Sound FX",
-        "vibration": "Vibration",
-        "language": "Language",
-        "theme": "Theme",
-        "summer": "Summer Mode",
-        "settings_tip": "Click to change",
-        "diff_label": "Niveau",
-        "levels_title": "NIVEAUX & DIFFICULTÉ (16 PIÈCES)",
-        "levels_hint": "Cliquez sur un niveau pour jouer solo (ÉCHAP)",
-        "stats_title": "CLASSEMENT & SCORES",
-        "stats_empty": "Aucun score enregistré.",
-        "stats_back": "Cliquez ou ÉCHAP pour revenir",
-        "create_title": "CRÉER UNE SALLE",
-        "join_title": "REJOINDRE UNE SALLE",
-        "lobby_title": "SALLE MULTIJOUEUR",
-        "start_match": "LANCER LA PARTIE (NIV. 1)",
-        "leave_room": "QUITTER",
-        "wait_host": "En attente de l'hôte...",
-        "back": "RETOUR",
-    },
 }
 
 
@@ -265,7 +248,6 @@ message = ""
 message_until = 0
 
 # Zones cliquables du menu principal (1100 x 700)
-# PLAY (Solo) + 2 boutons multijoueurs de MÊME DESIGN et MÊME TAILLE (350 x 115)
 PLAY = pygame.Rect(405, 315, 350, 115)
 CREATE_ROOM_MAIN_BTN = pygame.Rect(195, 560, 350, 115)
 JOIN_ROOM_MAIN_BTN = pygame.Rect(565, 560, 350, 115)
@@ -332,7 +314,6 @@ def draw_text(text, font, color, center):
 
 
 def draw_play_style_button(surface, rect, text, hovered=False):
-    """Dessine un bouton avec exactement le même design et la même taille que le bouton PLAY."""
     accent = accent_color()
     glow_rect = rect.inflate(10, 10)
     glow_surf = pygame.Surface(glow_rect.size, pygame.SRCALPHA)
@@ -389,11 +370,24 @@ def show_message(text):
 
 
 def apply_audio_settings():
-    if pygame.mixer.get_init():
+    if not pygame.mixer.get_init():
         try:
-            pygame.mixer.music.set_volume(0.4 if music_on else 0.0)
+            pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=512)
         except pygame.error:
-            pass
+            return
+    try:
+        if music_on:
+            if MUSIC_PATH and not pygame.mixer.music.get_busy():
+                pygame.mixer.music.load(MUSIC_PATH)
+                pygame.mixer.music.play(-1)
+            pygame.mixer.music.set_volume(0.4)
+        else:
+            pygame.mixer.music.set_volume(0.0)
+    except pygame.error:
+        pass
+
+
+apply_audio_settings()
 
 
 def lancer_puzzle_avec_etat(niveau_depart=1, difficulte=None, mode_solo=False):
@@ -432,7 +426,6 @@ def lancer_puzzle_avec_etat(niveau_depart=1, difficulte=None, mode_solo=False):
 
 def draw_settings():
     if not settings_open:
-        # Masque proprement le panneau dessiné sur nova_menu.jpeg lorsqu'on ferme Settings
         cover = pygame.Surface(PANEL.size, pygame.SRCALPHA)
         cover.fill((12, 22, 68, 225))
         screen.blit(cover, PANEL.topleft)
@@ -454,14 +447,12 @@ def draw_settings():
     draw_text(tr("settings_title"), FONT, WHITE, (PANEL.centerx - 12, 122))
     draw_text("×", FONT, WHITE, CLOSE.center)
 
-    # Mode Light / Dark
     draw_text(tr("mode"), TINY, WHITE, (882, 177))
     pygame.draw.rect(screen, accent_color() if light_mode else (28, 42, 88), LIGHT, border_radius=14)
     pygame.draw.rect(screen, BLUE if not light_mode else (28, 42, 88), DARK_BTN, border_radius=14)
     draw_text(tr("light"), TINY, DARK if light_mode else WHITE, LIGHT.center)
     draw_text(tr("dark"), TINY, WHITE, DARK_BTN.center)
 
-    # Toggles Music, Sound FX, Vibration
     lbl_music = TINY.render(tr("music"), True, WHITE)
     screen.blit(lbl_music, (862, 210))
     draw_toggle(MUSIC, music_on)
@@ -474,14 +465,12 @@ def draw_settings():
     screen.blit(lbl_vib, (862, 294))
     draw_toggle(VIBRATION, vibration_on)
 
-    # Language clickable
     lbl_lang = TINY.render(tr("language"), True, WHITE)
     screen.blit(lbl_lang, (862, 336))
     pygame.draw.rect(screen, (25, 55, 130), LANGUAGE, border_radius=12)
     pygame.draw.rect(screen, accent_color(), LANGUAGE, 1, border_radius=12)
     draw_text(LANGUAGES[language_index], TINY, WHITE, LANGUAGE.center)
 
-    # Theme dots
     lbl_theme = TINY.render(tr("theme"), True, WHITE)
     screen.blit(lbl_theme, (862, 371))
     for idx, (cx, cy) in enumerate(THEME_CENTERS):
@@ -490,7 +479,6 @@ def draw_settings():
         if idx == theme_index:
             pygame.draw.circle(screen, WHITE, (cx, cy), 11, 2)
 
-    # Summer Mode banner + toggle
     sum_bg = (195, 125, 45) if summer_mode else (24, 38, 82)
     pygame.draw.rect(screen, sum_bg, SUMMER, border_radius=14)
     pygame.draw.rect(screen, GOLD if summer_mode else (80, 115, 185), SUMMER, 2, border_radius=14)
@@ -502,7 +490,6 @@ def draw_settings():
 
 
 def draw_menu_hud_overlays(mouse_pos):
-    # Info joueur + meilleur score en haut à gauche + sélecteur de difficulté cliquable
     meilleur = competition_client.obtenir_meilleur_score_local()
     if meilleur:
         info_card = pygame.Rect(24, 18, 250, 74)
@@ -513,22 +500,18 @@ def draw_menu_hud_overlays(mouse_pos):
         screen.blit(nom_top, (info_card.x + 14, info_card.y + 12))
         screen.blit(sc_top, (info_card.x + 14, info_card.y + 42))
 
-    # Bouton difficulté directement cliquable sur le menu (Facile / Moyen / Difficile)
     hover_diff = DIFF_MENU_BTN.collidepoint(mouse_pos)
     pygame.draw.rect(screen, (20, 48, 118) if hover_diff else (12, 28, 80), DIFF_MENU_BTN, border_radius=14)
     pygame.draw.rect(screen, GOLD if hover_diff else accent_color(), DIFF_MENU_BTN, 2, border_radius=14)
     draw_text(f"{tr('diff_label')} : {selected_difficulty}  (16 pcs)", TINY, WHITE, DIFF_MENU_BTN.center)
 
-    # Surlignage PLAY & label Solo discret
     if PLAY.collidepoint(mouse_pos):
         pygame.draw.rect(screen, accent_color(), PLAY, 3, border_radius=40)
 
-    # Surlignage discret sur les 4 boutons du bas de nova_menu.jpeg
     for rect in (LEVELS, SETTINGS_BUTTON, STATS, QUIT):
         if rect.collidepoint(mouse_pos):
             pygame.draw.rect(screen, accent_color(), rect, 2, border_radius=20)
 
-    # Deux boutons multijoueurs avec le MÊME design et la MÊME taille que PLAY (350 x 115)
     draw_play_style_button(
         screen,
         CREATE_ROOM_MAIN_BTN,
@@ -645,7 +628,6 @@ def draw_lobby_page(mouse_pos):
     sous_info = f"Difficulté : {competition_client.difficulte_salle} (16 pièces)  |  IP Hôte : {local_ip_display}"
     draw_text(sous_info, SMALL, accent_color(), (WIDTH // 2, 232))
 
-    # Liste en direct des joueurs entrés dans la salle
     liste_box = pygame.Rect(255, 252, 590, 225)
     pygame.draw.rect(screen, (16, 28, 72), liste_box, border_radius=14)
     pygame.draw.rect(screen, (70, 130, 220), liste_box, 1, border_radius=14)
@@ -685,7 +667,6 @@ def draw_levels_page(mouse_pos):
     pygame.draw.rect(screen, accent_color(), carte, 2, border_radius=22)
     draw_text(tr("levels_title"), BIG, GOLD, (WIDTH // 2, 142))
 
-    # Choix Facile / Moyen / Difficile
     for idx, diff_key in enumerate(DIFFICULTY_LIST):
         btn_d = pygame.Rect(275 + idx * 190, 185, 170, 42)
         sel = selected_difficulty == diff_key
@@ -799,7 +780,6 @@ running = True
 while running:
     mouse_pos = pygame.mouse.get_pos()
 
-    # Transition automatique vers le lobby dès réception du code de salle
     if attente_reponse_salle:
         if competition_client.code_salle:
             attente_reponse_salle = False
@@ -810,12 +790,10 @@ while running:
             attente_reponse_salle = False
             show_message(competition_client.erreur_reseau)
 
-    # Notification en direct dans le lobby lorsqu'un joueur entre ou sort
     evt_lobby = competition_client.consommer_evenement_lobby()
     if evt_lobby and current_page == "lobby":
         show_message(evt_lobby)
 
-    # Départ synchronisé depuis le serveur : tous les joueurs démarrent au niveau 1
     depart_info = competition_client.consommer_depart()
     if depart_info is not None:
         niveau_depart, difficulte_depart = depart_info
@@ -996,7 +974,6 @@ while running:
                 current_page = "menu"
                 continue
 
-            # Menu principal
             if PLAY.collidepoint(pos):
                 play_ui_click(sound_on)
                 lancer_puzzle_avec_etat(selected_solo_level, mode_solo=True)
